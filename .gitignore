@@ -1,5 +1,6 @@
 .env
 *.db
+tunnel.log
 __pycache__/
 *.pyc
 .venv/
