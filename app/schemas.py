@@ -15,7 +15,7 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     phone: str = Field(min_length=7, max_length=30)
     password: str = Field(min_length=4, max_length=100)
-    role: str = Field(pattern="^(admin|teacher|student|parent)$")
+    role: str = Field(pattern="^(manager|admin|teacher|student|parent)$")
 
 
 class LinkParentRequest(BaseModel):

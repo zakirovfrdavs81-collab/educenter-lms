@@ -40,7 +40,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    description="O'quv markazi boshqaruv tizimi (Admin, O'qituvchi, O'quvchi, Ota-ona) + Telegram Web App",
+    description="O'quv markazi boshqaruv tizimi (Menejer, Admin, O'qituvchi, O'quvchi, Ota-ona) + Telegram Web App",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -131,9 +131,68 @@ async def list_courses(db: AsyncSession = Depends(get_db)):
     ]
 
 
+# -------------------- MANAGER --------------------
+@app.get("/api/manager/overview")
+async def manager_overview(_: User = Depends(require_roles("manager")), db: AsyncSession = Depends(get_db)):
+    roles_count = {}
+    for role in ("manager", "admin", "teacher", "student", "parent"):
+        cnt = await db.scalar(select(func.count(User.id)).where(User.role == role))
+        roles_count[role] = cnt or 0
+
+    courses = (await db.execute(select(Course).order_by(Course.id))).scalars().all()
+    groups = (await db.execute(select(Group))).scalars().all()
+    payments = (await db.execute(select(Payment))).scalars().all()
+    enrollments = (await db.execute(select(Enrollment))).scalars().all()
+    admins = (await db.execute(select(User).where(User.role == "admin").order_by(User.id.desc()))).scalars().all()
+
+    group_course = {g.id: g.course_id for g in groups}
+    course_stats = {
+        c.id: {"id": c.id, "title": c.title, "monthly_price": c.monthly_price, "students": 0, "paid_sum": 0}
+        for c in courses
+    }
+    for e in enrollments:
+        cid = group_course.get(e.group_id)
+        if cid in course_stats:
+            course_stats[cid]["students"] += 1
+    for p in payments:
+        if p.status == "paid":
+            cid = group_course.get(p.group_id)
+            if cid in course_stats:
+                course_stats[cid]["paid_sum"] += p.amount
+
+    paid_sum = sum(p.amount for p in payments if p.status == "paid")
+    pending_sum = sum(p.amount for p in payments if p.status != "paid")
+
+    return {
+        "users": roles_count,
+        "courses_count": len(courses),
+        "groups_count": len(groups),
+        "paid_total": paid_sum,
+        "pending_total": pending_sum,
+        "courses_breakdown": list(course_stats.values()),
+        "admins": [serialize_user(a) for a in admins],
+    }
+
+
+@app.delete("/api/manager/users/{user_id}")
+async def manager_delete_user(
+    user_id: int,
+    current_user: User = Depends(require_roles("manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="O'zingizni o'chira olmaysiz")
+    target = await db.get(User, user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Foydalanuvchi topilmadi")
+    await db.delete(target)
+    await db.commit()
+    return {"message": "Foydalanuvchi o'chirildi"}
+
+
 # -------------------- ADMIN --------------------
 @app.get("/api/admin/overview")
-async def admin_overview(_: User = Depends(require_roles("admin")), db: AsyncSession = Depends(get_db)):
+async def admin_overview(_: User = Depends(require_roles("admin", "manager")), db: AsyncSession = Depends(get_db)):
     roles_count = {}
     for role in ("admin", "teacher", "student", "parent"):
         cnt = await db.scalar(select(func.count(User.id)).where(User.role == role))
@@ -156,7 +215,7 @@ async def admin_overview(_: User = Depends(require_roles("admin")), db: AsyncSes
 @app.get("/api/admin/users")
 async def admin_list_users(
     role: str | None = Query(default=None),
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(User).order_by(User.id.desc())
@@ -169,9 +228,11 @@ async def admin_list_users(
 @app.post("/api/admin/users", status_code=status.HTTP_201_CREATED)
 async def admin_create_user(
     data: UserCreate,
-    _: User = Depends(require_roles("admin")),
+    current_user: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
+    if data.role in ("admin", "manager") and current_user.role != "manager":
+        raise HTTPException(status_code=403, detail="Admin yoki Menejer qo'shish faqat Menejerga ruxsat etilgan")
     existing = await db.execute(select(User).where(User.phone == data.phone.strip()))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
@@ -191,7 +252,7 @@ async def admin_create_user(
 @app.post("/api/admin/link-parent")
 async def admin_link_parent(
     data: LinkParentRequest,
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     parent = await db.get(User, data.parent_id)
@@ -216,7 +277,7 @@ async def admin_link_parent(
 @app.post("/api/admin/courses", status_code=status.HTTP_201_CREATED)
 async def admin_create_course(
     data: CourseCreate,
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     course = Course(
@@ -238,7 +299,7 @@ async def admin_create_course(
 
 
 @app.get("/api/admin/groups")
-async def admin_list_groups(_: User = Depends(require_roles("admin")), db: AsyncSession = Depends(get_db)):
+async def admin_list_groups(_: User = Depends(require_roles("admin", "manager")), db: AsyncSession = Depends(get_db)):
     groups = (await db.execute(select(Group).order_by(Group.id))).scalars().all()
     courses = {c.id: c.title for c in (await db.execute(select(Course))).scalars().all()}
     teachers = {u.id: u.full_name for u in (await db.execute(select(User).where(User.role == "teacher"))).scalars().all()}
@@ -263,7 +324,7 @@ async def admin_list_groups(_: User = Depends(require_roles("admin")), db: Async
 @app.post("/api/admin/groups", status_code=status.HTTP_201_CREATED)
 async def admin_create_group(
     data: GroupCreate,
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     group = Group(
@@ -282,7 +343,7 @@ async def admin_create_group(
 @app.post("/api/admin/enroll")
 async def admin_enroll_student(
     data: EnrollRequest,
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     student = await db.get(User, data.student_id)
@@ -302,7 +363,7 @@ async def admin_enroll_student(
 
 
 @app.get("/api/admin/payments")
-async def admin_list_payments(_: User = Depends(require_roles("admin")), db: AsyncSession = Depends(get_db)):
+async def admin_list_payments(_: User = Depends(require_roles("admin", "manager")), db: AsyncSession = Depends(get_db)):
     payments = (await db.execute(select(Payment).order_by(Payment.id.desc()))).scalars().all()
     users = {u.id: u.full_name for u in (await db.execute(select(User))).scalars().all()}
     groups = {g.id: g.name for g in (await db.execute(select(Group))).scalars().all()}
@@ -325,7 +386,7 @@ async def admin_list_payments(_: User = Depends(require_roles("admin")), db: Asy
 @app.post("/api/admin/payments", status_code=status.HTTP_201_CREATED)
 async def admin_create_payment(
     data: PaymentCreate,
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     payment = Payment(
@@ -345,7 +406,7 @@ async def admin_create_payment(
 @app.patch("/api/admin/payments/{payment_id}/pay")
 async def admin_mark_paid(
     payment_id: int,
-    _: User = Depends(require_roles("admin")),
+    _: User = Depends(require_roles("admin", "manager")),
     db: AsyncSession = Depends(get_db),
 ):
     payment = await db.get(Payment, payment_id)
@@ -359,7 +420,7 @@ async def admin_mark_paid(
 
 # -------------------- TEACHER --------------------
 @app.get("/api/teacher/groups")
-async def teacher_groups(user: User = Depends(require_roles("teacher", "admin")), db: AsyncSession = Depends(get_db)):
+async def teacher_groups(user: User = Depends(require_roles("teacher", "admin", "manager")), db: AsyncSession = Depends(get_db)):
     stmt = select(Group).order_by(Group.id)
     if user.role == "teacher":
         stmt = stmt.where(Group.teacher_id == user.id)

@@ -11,7 +11,13 @@ async def seed_demo_data(db: AsyncSession):
     if existing.scalar_one_or_none():
         return
 
-    # Demo users for all 4 roles
+    # Demo users for all 5 roles
+    manager = User(
+        full_name="Firdavs Zakirov (Menejer)",
+        phone="+998900000000",
+        password_hash=hash_password("123456"),
+        role="manager",
+    )
     admin = User(
         full_name="Azizbek Rahimov (Admin)",
         phone="+998901111111",
@@ -49,7 +55,7 @@ async def seed_demo_data(db: AsyncSession):
         role="parent",
     )
 
-    db.add_all([admin, teacher1, teacher2, student1, student2, parent1])
+    db.add_all([manager, admin, teacher1, teacher2, student1, student2, parent1])
     await db.flush()
 
     # Link parent to student1

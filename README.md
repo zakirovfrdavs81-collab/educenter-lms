@@ -4,7 +4,7 @@
 - **Backend API:** Python + FastAPI + SQLAlchemy (Async)
 - **Telegram Bot:** Python + aiogram 3.x + Telegram Mini App (Web App)
 - **Ma'lumotlar bazasi:** PostgreSQL / MySQL / SQLite (`.env` orqali osongina almashadi)
-- **4 ta rol:** Admin, O'qituvchi, O'quvchi, Ota-ona
+- **5 ta rol:** Menejer (eng katta panel), Admin, O'qituvchi, O'quvchi, Ota-ona
 
 ## Ishga tushirish
 
@@ -32,6 +32,7 @@ DATABASE_URL=postgresql+asyncpg://postgres:parol@localhost:5432/educenter
 ```
 
 ## Demo hisoblar (parol hammasi uchun: `123456`)
+- **Menejer:** `+998900000000`
 - **Admin:** `+998901111111`
 - **O'qituvchi:** `+998902222222`
 - **O'quvchi:** `+998903333333`

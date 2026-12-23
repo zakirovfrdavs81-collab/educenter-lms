@@ -12,6 +12,7 @@ let currentUser = null;
 let selectedGroupId = null;
 
 const ROLE_LABELS = {
+  manager: "👑 Menejer",
   admin: "🛡️ Admin",
   teacher: "👨‍🏫 O'qituvchi",
   student: "🎓 O'quvchi",
@@ -107,10 +108,125 @@ async function openDashboard() {
 
 async function refreshDashboard() {
   if (!currentUser) return;
+  if (currentUser.role === "manager") await loadManagerDashboard();
   if (currentUser.role === "admin") await loadAdminDashboard();
   if (currentUser.role === "teacher") await loadTeacherDashboard();
   if (currentUser.role === "student") await loadStudentDashboard();
   if (currentUser.role === "parent") await loadParentDashboard();
+}
+
+// ---------------- MANAGER ----------------
+async function loadManagerDashboard() {
+  const [ov, payments, groups] = await Promise.all([
+    api("/api/manager/overview"),
+    api("/api/admin/payments"),
+    api("/api/admin/groups"),
+  ]);
+
+  document.getElementById("manager-stats").innerHTML = `
+    <div class="stat-card"><div class="label">Umumiy tushum</div><div class="val" style="font-size:16px;color:#34d399">${formatMoney(ov.paid_total)}</div></div>
+    <div class="stat-card"><div class="label">Qarzdorlik</div><div class="val" style="font-size:16px;color:#fbbf24">${formatMoney(ov.pending_total)}</div></div>
+    <div class="stat-card"><div class="label">Adminlar</div><div class="val">${ov.users.admin}</div></div>
+    <div class="stat-card"><div class="label">O'qituvchilar</div><div class="val">${ov.users.teacher}</div></div>
+    <div class="stat-card"><div class="label">O'quvchilar</div><div class="val">${ov.users.student}</div></div>
+    <div class="stat-card"><div class="label">Ota-onalar</div><div class="val">${ov.users.parent}</div></div>
+  `;
+
+  document.getElementById("manager-tab-courses").innerHTML =
+    `<h3>Kurslar bo'yicha statistika va daromad</h3><div class="stack">` +
+    ov.courses_breakdown
+      .map(
+        (c) => `
+      <div class="item-row">
+        <div>
+          <strong>${c.title}</strong>
+          <div class="muted">Oylik narx: ${formatMoney(c.monthly_price)} • O'quvchilar: ${c.students} ta</div>
+        </div>
+        <span class="badge badge-paid">Tushum: ${formatMoney(c.paid_sum)}</span>
+      </div>`
+      )
+      .join("") +
+    `</div>`;
+
+  document.getElementById("manager-admins-list").innerHTML =
+    `<h3>Mavjud Adminlar</h3><div class="stack">` +
+    (ov.admins.length
+      ? ov.admins
+          .map(
+            (a) => `
+        <div class="item-row">
+          <div><strong>${a.full_name}</strong><div class="muted">${a.phone}</div></div>
+          <button class="btn btn-danger btn-sm" onclick="deleteUserByManager(${a.id})">O'chirish</button>
+        </div>`
+          )
+          .join("")
+      : `<p class="muted">Adminlar yo'q</p>`) +
+    `</div>`;
+
+  document.getElementById("manager-tab-payments").innerHTML =
+    `<h3>Barcha to'lovlar</h3><div class="stack">` +
+    payments
+      .map(
+        (p) => `
+      <div class="item-row">
+        <div><strong>${p.student_name}</strong> <span class="muted">(${p.group_name} • ${p.month_label})</span><div>${formatMoney(p.amount)}</div></div>
+        <span class="badge badge-${p.status}">${p.status === "paid" ? "To'langan" : "Kutilmoqda"}</span>
+      </div>`
+      )
+      .join("") +
+    `</div>`;
+
+  document.getElementById("manager-tab-groups").innerHTML =
+    `<h3>Barcha guruhlar (${groups.length} ta)</h3><div class="stack">` +
+    groups
+      .map(
+        (g) => `
+      <div class="item-row">
+        <div><strong>${g.name}</strong> — ${g.course_title}<div class="muted">Ustoz: ${g.teacher_name} | ${g.schedule_text}</div></div>
+        <span class="badge">${g.students_count} o'quvchi</span>
+      </div>`
+      )
+      .join("") +
+    `</div>`;
+}
+
+function switchManagerTab(name, btn) {
+  document.querySelectorAll("#panel-manager .tab-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  ["courses", "admins", "payments", "groups"].forEach((t) => {
+    document.getElementById(`manager-tab-${t}`).style.display = t === name ? (t === "admins" ? "grid" : "block") : "none";
+  });
+}
+
+async function createAdminByManager(e) {
+  e.preventDefault();
+  try {
+    await api("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify({
+        full_name: document.getElementById("mgr-admin-name").value,
+        phone: document.getElementById("mgr-admin-phone").value,
+        password: document.getElementById("mgr-admin-pass").value,
+        role: "admin",
+      }),
+    });
+    showToast("Yangi Admin yaratildi!");
+    e.target.reset();
+    await loadManagerDashboard();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function deleteUserByManager(userId) {
+  if (!confirm("Rostdan ham bu adminni o'chirmoqchimisiz?")) return;
+  try {
+    await api(`/api/manager/users/${userId}`, { method: "DELETE" });
+    showToast("Admin o'chirildi!");
+    await loadManagerDashboard();
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 // ---------------- ADMIN ----------------
