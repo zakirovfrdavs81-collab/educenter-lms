@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EduCenter LMS — O'quv Markazi & Telegram Web App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🎓</span>
+      <div>
+        <h1>EduCenter LMS</h1>
+        <small id="env-badge">Web & Telegram Mini App</small>
+      </div>
+    </div>
+    <div class="topbar-actions" id="user-controls" style="display: none;">
+      <span class="role-pill" id="user-role-badge"></span>
+      <button class="btn btn-ghost btn-sm" onclick="logout()">Chiqish</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- LOGIN / LANDING VIEW -->
+    <section id="auth-view">
+      <div class="hero-card">
+        <h2>O'quv markazi yagona platformasi</h2>
+        <p>Ota-onalar, o'quvchilar, o'qituvchilar va adminlar uchun qulay boshqaruv tizimi.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Tizimga kirish</h3>
+          <form id="login-form" onsubmit="handleLogin(event)">
+            <label>Telefon raqam</label>
+            <input type="text" id="login-phone" placeholder="+998901111111" required />
+            <label>Parol</label>
+            <input type="password" id="login-password" placeholder="••••••" required />
+            <button type="submit" class="btn btn-primary btn-block">Kirish</button>
+          </form>
+          <p id="login-error" class="error-text"></p>
+
+          <div class="demo-box">
+            <p class="muted">Taqdimot uchun tezkor kirish (parol: <code>123456</code>):</p>
+            <div class="demo-buttons">
+              <button class="btn btn-outline btn-sm" onclick="quickLogin('+998901111111', '123456')">🛡️ Admin</button>
+              <button class="btn btn-outline btn-sm" onclick="quickLogin('+998902222222', '123456')">👨‍🏫 O'qituvchi</button>
+              <button class="btn btn-outline btn-sm" onclick="quickLogin('+998903333333', '123456')">🎓 O'quvchi</button>
+              <button class="btn btn-outline btn-sm" onclick="quickLogin('+998904444444', '123456')">👨‍👩‍👦 Ota-ona</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Mavjud kurslarimiz</h3>
+          <div id="public-courses-list" class="stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD VIEW -->
+    <section id="dashboard-view" style="display: none;">
+      <div class="welcome-bar card">
+        <div>
+          <h2 id="welcome-name">Xush kelibsiz!</h2>
+          <p class="muted" id="welcome-sub"></p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="refreshDashboard()">🔄 Yangilash</button>
+      </div>
+
+      <!-- ADMIN PANEL -->
+      <div id="panel-admin" class="role-panel" style="display: none;">
+        <div class="stats-grid" id="admin-stats"></div>
+
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchAdminTab('payments', this)">💳 To'lovlar</button>
+          <button class="tab-btn" onclick="switchAdminTab('groups', this)">👥 Guruhlar</button>
+          <button class="tab-btn" onclick="switchAdminTab('users', this)">👤 Foydalanuvchilar</button>
+          <button class="tab-btn" onclick="switchAdminTab('create', this)">➕ Yangi qo'shish</button>
+        </div>
+
+        <div id="admin-tab-payments" class="card"></div>
+        <div id="admin-tab-groups" class="card" style="display: none;"></div>
+        <div id="admin-tab-users" class="card" style="display: none;"></div>
+        <div id="admin-tab-create" class="grid-2" style="display: none;">
+          <div class="card">
+            <h3>Yangi foydalanuvchi</h3>
+            <form onsubmit="createUser(event)">
+              <label>F.I.Sh</label>
+              <input type="text" id="new-user-name" required placeholder="Alisher Valiyev" />
+              <label>Telefon</label>
+              <input type="text" id="new-user-phone" required placeholder="+998905556677" />
+              <label>Parol</label>
+              <input type="text" id="new-user-pass" required value="123456" />
+              <label>Rol</label>
+              <select id="new-user-role">
+                <option value="student">O'quvchi</option>
+                <option value="parent">Ota-ona</option>
+                <option value="teacher">O'qituvchi</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button class="btn btn-primary btn-block" type="submit">Saqlash</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Yangi kurs yaratish</h3>
+            <form onsubmit="createCourse(event)">
+              <label>Kurs nomi</label>
+              <input type="text" id="new-course-title" required placeholder="Frontend React" />
+              <label>Oylik narx (so'm)</label>
+              <input type="number" id="new-course-price" required value="750000" />
+              <label>Davomiyligi (oy)</label>
+              <input type="number" id="new-course-months" required value="6" />
+              <label>Tavsif</label>
+              <input type="text" id="new-course-desc" placeholder="Qisqacha ma'lumot" />
+              <button class="btn btn-primary btn-block" type="submit">Kurs qo'shish</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- TEACHER PANEL -->
+      <div id="panel-teacher" class="role-panel" style="display: none;">
+        <div class="card">
+          <h3>Mening guruhlarim</h3>
+          <div id="teacher-groups-list" class="demo-buttons"></div>
+        </div>
+        <div class="card" id="teacher-students-card" style="display: none;">
+          <div class="row-between">
+            <h3 id="selected-group-title">Guruh o'quvchilari</h3>
+            <span class="muted" id="today-date-label"></span>
+          </div>
+          <div id="teacher-students-list" class="stack"></div>
+        </div>
+      </div>
+
+      <!-- STUDENT PANEL -->
+      <div id="panel-student" class="role-panel" style="display: none;">
+        <div id="student-content" class="stack"></div>
+      </div>
+
+      <!-- PARENT PANEL -->
+      <div id="panel-parent" class="role-panel" style="display: none;">
+        <div id="parent-content" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
