@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "EduCenter LMS"
+    APP_NAME: str = "PDP Junior"
     SECRET_KEY: str = "dev-secret-key-for-3-month-presentation"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days

@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>EduCenter LMS — O'quv Markazi & Telegram Web App</title>
+  <title>PDP Junior — O'quv Markazi & Telegram Web App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo">🎓</span>
+      <img class="logo" src="/static/pdp-logo.jpg" alt="PDP Junior" />
       <div>
-        <h1>EduCenter LMS</h1>
+        <h1>PDP Junior</h1>
         <small id="env-badge">Web & Telegram Mini App</small>
       </div>
     </div>
@@ -20,6 +20,10 @@
       <span class="role-pill" id="user-role-badge"></span>
       <button class="btn btn-ghost btn-sm" onclick="logout()">Chiqish</button>
     </div>
+    <button class="telegram-open-btn" type="button" onclick="openTelegramBot()" aria-label="PDP Junior Telegram botini ochish">
+      <span class="telegram-icon" aria-hidden="true">➤</span>
+      <span>Telegram</span>
+    </button>
   </header>
 
   <main class="container">
@@ -155,6 +159,7 @@
 
       <!-- TEACHER PANEL -->
       <div id="panel-teacher" class="role-panel" style="display: none;">
+        <div class="stats-grid" id="teacher-stats"></div>
         <div class="card">
           <h3>Mening guruhlarim</h3>
           <div id="teacher-groups-list" class="demo-buttons"></div>

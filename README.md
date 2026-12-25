@@ -1,4 +1,4 @@
-# EduCenter LMS — O'quv Markazi Backend + Telegram Web App
+# PDP Junior — O'quv Markazi Backend + Telegram Web App
 
 3 oylik backend taqdimoti uchun tayyorlangan to'liq loyiha:
 - **Backend API:** Python + FastAPI + SQLAlchemy (Async)

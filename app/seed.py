@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import hash_password
-from app.models import Attendance, Course, Enrollment, Grade, Group, ParentStudent, Payment, User
+from app.models import Attendance, CoinTransaction, Course, Enrollment, Grade, Group, ParentStudent, Payment, User
 
 
 async def seed_demo_data(db: AsyncSession):
@@ -41,12 +41,14 @@ async def seed_demo_data(db: AsyncSession):
         phone="+998903333333",
         password_hash=hash_password("123456"),
         role="student",
+        coins=120,
     )
     student2 = User(
         full_name="Dilnoza Rustamova",
         phone="+998903334444",
         password_hash=hash_password("123456"),
         role="student",
+        coins=145,
     )
     parent1 = User(
         full_name="Olimjon Tursunov (Ota-ona)",
@@ -122,6 +124,13 @@ async def seed_demo_data(db: AsyncSession):
         Payment(student_id=student1.id, group_id=g_backend.id, amount=850000, month_label="2026-12", status="paid", paid_at=datetime.utcnow()),
         Payment(student_id=student1.id, group_id=g_ielts.id, amount=650000, month_label="2026-12", status="pending", paid_at=None),
         Payment(student_id=student2.id, group_id=g_backend.id, amount=850000, month_label="2026-12", status="paid", paid_at=datetime.utcnow()),
+    ])
+
+    # Initial PDP Coins history
+    db.add_all([
+        CoinTransaction(student_id=student1.id, teacher_id=teacher1.id, group_id=g_backend.id, amount=70, reason="Uy vazifasini o'z vaqtida topshirgani uchun"),
+        CoinTransaction(student_id=student1.id, teacher_id=teacher1.id, group_id=g_backend.id, amount=50, reason="Darsda faol qatnashgani uchun"),
+        CoinTransaction(student_id=student2.id, teacher_id=teacher1.id, group_id=g_backend.id, amount=145, reason="Loyihani a'lo himoya qilgani uchun"),
     ])
 
     await db.commit()

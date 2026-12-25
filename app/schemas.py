@@ -59,6 +59,13 @@ class GradeCreate(BaseModel):
     comment: str = ""
 
 
+class CoinAward(BaseModel):
+    group_id: int
+    student_id: int
+    amount: int = Field(ge=-100, le=100)
+    reason: str = Field(min_length=2, max_length=255)
+
+
 class PaymentCreate(BaseModel):
     student_id: int
     group_id: int

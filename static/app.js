@@ -19,6 +19,16 @@ const ROLE_LABELS = {
   parent: "👨‍👩‍👦 Ota-ona",
 };
 
+const PDP_TELEGRAM_URL = "https://t.me/pdpjunioruz_bot";
+
+function openTelegramBot() {
+  if (tg?.openTelegramLink) {
+    tg.openTelegramLink(PDP_TELEGRAM_URL);
+  } else {
+    window.open(PDP_TELEGRAM_URL, "_blank", "noopener,noreferrer");
+  }
+}
+
 function showToast(msg, isError = false) {
   const el = document.getElementById("toast");
   el.innerText = msg;
@@ -352,7 +362,16 @@ async function createCourse(e) {
 
 // ---------------- TEACHER ----------------
 async function loadTeacherDashboard() {
-  const groups = await api("/api/teacher/groups");
+  const [groups, overview] = await Promise.all([
+    api("/api/teacher/groups"),
+    api("/api/teacher/overview"),
+  ]);
+  document.getElementById("teacher-stats").innerHTML = `
+    <div class="stat-card"><div class="label">Guruhlar</div><div class="val">${overview.groups_count}</div></div>
+    <div class="stat-card"><div class="label">O'quvchilar</div><div class="val">${overview.students_count}</div></div>
+    <div class="stat-card"><div class="label">Davomat yozuvlari</div><div class="val">${overview.attendance_records}</div></div>
+    <div class="stat-card"><div class="label">Baholar</div><div class="val">${overview.grade_records}</div></div>
+  `;
   const box = document.getElementById("teacher-groups-list");
   box.innerHTML = groups
     .map(
@@ -384,13 +403,14 @@ async function selectTeacherGroup(groupId, groupName) {
     <div class="item-row">
       <div>
         <strong>${s.full_name}</strong>
-        <div class="muted">O'rtacha ball: ${s.avg_score ?? "—"} | Holat: <span class="badge badge-${s.today_status}">${s.today_status}</span></div>
+        <div class="muted">O'rtacha ball: ${s.avg_score ?? "—"} | 🪙 ${s.coins} coin | Holat: <span class="badge badge-${s.today_status}">${s.today_status}</span></div>
       </div>
       <div class="demo-buttons" style="margin-top:0">
         <button class="btn btn-success btn-sm" onclick="markAtt(${groupId}, ${s.id}, 'present')">Keldi</button>
         <button class="btn btn-warning btn-sm" onclick="markAtt(${groupId}, ${s.id}, 'late')">Kechikdi</button>
         <button class="btn btn-danger btn-sm" onclick="markAtt(${groupId}, ${s.id}, 'absent')">Kelmadi</button>
         <button class="btn btn-outline btn-sm" onclick="promptGrade(${groupId}, ${s.id}, '${s.full_name}')">⭐ Baho</button>
+        <button class="btn btn-primary btn-sm" onclick="promptCoins(${groupId}, ${s.id}, '${s.full_name}')">🪙 Coin</button>
       </div>
     </div>`
     )
@@ -421,6 +441,27 @@ async function promptGrade(groupId, studentId, name) {
   });
   showToast("Baho qo'shildi!");
   await loadTeacherDashboard();
+}
+
+async function promptCoins(groupId, studentId, name) {
+  const amountStr = prompt(`${name} uchun coin miqdori (manfiy qiymat ayrish uchun):`, "5");
+  const amount = Number(amountStr);
+  if (!amountStr || !Number.isInteger(amount) || amount < -100 || amount > 100) {
+    return showToast("Coin miqdori -100 dan 100 gacha butun son bo'lishi kerak", true);
+  }
+  const reason = prompt("Coin sababini yozing:", "Faol ishtirok uchun") || "";
+  if (reason.trim().length < 2) return showToast("Coin sababi kamida 2 belgidan iborat bo'lishi kerak", true);
+
+  try {
+    const res = await api("/api/teacher/coins", {
+      method: "POST",
+      body: JSON.stringify({ group_id: groupId, student_id: studentId, amount, reason }),
+    });
+    showToast(`PDP Coin yangilandi: ${res.coins} coin`);
+    await loadTeacherDashboard();
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 // ---------------- STUDENT & PARENT RENDER ----------------
@@ -465,17 +506,29 @@ function renderStudentReportHTML(rep) {
     )
     .join("");
 
+  const coinHtml = rep.coin_transactions
+    .map(
+      (tx) => `
+    <div class="item-row">
+      <div><strong>${tx.reason}</strong> <span class="muted">(${tx.group_name || "Umumiy"})</span><div class="muted">${tx.created_at}</div></div>
+      <span class="badge">${tx.amount > 0 ? "+" : ""}${tx.amount} 🪙</span>
+    </div>`
+    )
+    .join("");
+
   return `
     <div class="stats-grid">
       <div class="stat-card"><div class="label">Guruhlar</div><div class="val">${rep.groups.length}</div></div>
       <div class="stat-card"><div class="label">Davomat</div><div class="val">${rep.attendance_rate}%</div></div>
       <div class="stat-card"><div class="label">O'rtacha ball</div><div class="val">${rep.average_grade ?? "—"}</div></div>
+      <div class="stat-card"><div class="label">PDP Coin</div><div class="val">${rep.coins ?? 0} 🪙</div></div>
     </div>
     <div class="grid-2">
       <div class="card"><h3>📚 Guruhlar</h3><div class="stack">${groupsHtml || "<p class='muted'>Guruh yo'q</p>"}</div></div>
       <div class="card"><h3>⭐ Baholar</h3><div class="stack">${gradesHtml || "<p class='muted'>Baho yo'q</p>"}</div></div>
       <div class="card"><h3>📅 So'nggi davomat</h3><div class="stack">${attHtml || "<p class='muted'>Ma'lumot yo'q</p>"}</div></div>
       <div class="card"><h3>💳 To'lovlar</h3><div class="stack">${payHtml || "<p class='muted'>To'lovlar yo'q</p>"}</div></div>
+      <div class="card"><h3>🪙 PDP Coin harakati</h3><div class="stack">${coinHtml || "<p class='muted'>Coin tarixi yo'q</p>"}</div></div>
     </div>
   `;
 }

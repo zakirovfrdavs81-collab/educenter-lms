@@ -35,11 +35,44 @@ body {
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand .logo { font-size: 28px; }
+.brand .logo {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
 .brand h1 { font-size: 18px; font-weight: 700; }
 .brand small { color: var(--muted); font-size: 12px; display: block; }
 
 .topbar-actions { display: flex; align-items: center; gap: 10px; }
+.telegram-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 999px;
+  background: #229ed9;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(34, 158, 217, 0.22);
+}
+.telegram-open-btn:hover { background: #1d93ca; }
+.telegram-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  color: #229ed9;
+  font-size: 12px;
+  transform: rotate(-8deg);
+}
 
 .container { max-width: 1040px; margin: 0 auto; padding: 20px 16px 60px; }
 

@@ -11,9 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from app.config import settings
 from app.database import AsyncSessionLocal, get_db, init_db
-from app.models import Attendance, Course, Enrollment, Grade, Group, ParentStudent, Payment, User
+from app.models import Attendance, CoinTransaction, Course, Enrollment, Grade, Group, ParentStudent, Payment, User
+from app.notifier import notify_attendance, notify_coins, notify_grade
 from app.schemas import (
     AttendanceMark,
+    CoinAward,
     CourseCreate,
     EnrollRequest,
     GradeCreate,
@@ -64,6 +66,7 @@ def serialize_user(user: User) -> dict:
         "phone": user.phone,
         "role": user.role,
         "telegram_id": user.telegram_id,
+        "coins": user.coins,
     }
 
 
@@ -71,7 +74,7 @@ def serialize_user(user: User) -> dict:
 async def serve_webapp():
     index_file = STATIC_DIR / "index.html"
     if not index_file.exists():
-        return {"message": "EduCenter LMS API ishlamoqda. Swagger: /docs"}
+        return {"message": "PDP Junior ishlamoqda. Swagger: /docs"}
     return FileResponse(str(index_file))
 
 
@@ -480,6 +483,7 @@ async def teacher_group_students(
             "phone": s.phone,
             "today_status": att_map.get(s.id, "unmarked"),
             "avg_score": round(sum(grade_map[s.id]) / len(grade_map[s.id]), 1) if s.id in grade_map else None,
+            "coins": s.coins,
         }
         for s in students
     ]
@@ -521,6 +525,7 @@ async def teacher_mark_attendance(
             )
         )
     await db.commit()
+    await notify_attendance(db, data.group_id, data.student_id, data.status, data.date.isoformat())
     return {"message": "Davomat saqlandi", "status": data.status}
 
 
@@ -546,7 +551,88 @@ async def teacher_add_grade(
     db.add(grade)
     await db.commit()
     await db.refresh(grade)
+    await notify_grade(db, data.group_id, data.student_id, grade.title, grade.score, grade.comment)
     return {"id": grade.id, "score": grade.score, "title": grade.title}
+
+
+@app.post("/api/teacher/coins", status_code=status.HTTP_201_CREATED)
+async def teacher_award_coins(
+    data: CoinAward,
+    user: User = Depends(require_roles("teacher")),
+    db: AsyncSession = Depends(get_db),
+):
+    group = await db.get(Group, data.group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="Guruh topilmadi")
+    if group.teacher_id != user.id:
+        raise HTTPException(status_code=403, detail="Bu guruh sizga biriktirilmagan")
+
+    student = await db.get(User, data.student_id)
+    if not student or student.role != "student":
+        raise HTTPException(status_code=404, detail="O'quvchi topilmadi")
+
+    enrolled = await db.scalar(
+        select(Enrollment.id).where(
+            Enrollment.group_id == data.group_id,
+            Enrollment.student_id == data.student_id,
+        )
+    )
+    if not enrolled:
+        raise HTTPException(status_code=400, detail="O'quvchi bu guruhga yozilmagan")
+
+    student.coins = max(0, student.coins + data.amount)
+    db.add(
+        CoinTransaction(
+            student_id=student.id,
+            teacher_id=user.id,
+            group_id=group.id,
+            amount=data.amount,
+            reason=data.reason.strip(),
+        )
+    )
+    await db.commit()
+    await db.refresh(student)
+    await notify_coins(db, group.id, student.id, data.amount, data.reason.strip(), student.coins)
+    return {"message": "PDP Coin yangilandi", "coins": student.coins, "amount": data.amount}
+
+
+@app.get("/api/teacher/overview")
+async def teacher_overview(
+    user: User = Depends(require_roles("teacher")),
+    db: AsyncSession = Depends(get_db),
+):
+    groups = (await db.execute(select(Group).where(Group.teacher_id == user.id).order_by(Group.id))).scalars().all()
+    group_ids = [g.id for g in groups]
+
+    student_ids = set()
+    attendance_count = 0
+    grade_count = 0
+    if group_ids:
+        enrollments = (await db.execute(select(Enrollment).where(Enrollment.group_id.in_(group_ids)))).scalars().all()
+        student_ids = {e.student_id for e in enrollments}
+        attendance_count = await db.scalar(
+            select(func.count(Attendance.id)).where(Attendance.group_id.in_(group_ids))
+        ) or 0
+        grade_count = await db.scalar(
+            select(func.count(Grade.id)).where(Grade.group_id.in_(group_ids))
+        ) or 0
+
+    return {
+        "teacher": serialize_user(user),
+        "groups_count": len(groups),
+        "students_count": len(student_ids),
+        "attendance_records": attendance_count,
+        "grade_records": grade_count,
+        "groups": [
+            {
+                "id": g.id,
+                "name": g.name,
+                "schedule_text": g.schedule_text,
+                "room": g.room,
+            }
+            for g in groups
+        ],
+    }
 
 
 # -------------------- STUDENT & PARENT HELPERS --------------------
@@ -589,8 +675,27 @@ async def build_student_report(student: User, db: AsyncSession) -> dict:
         await db.execute(select(Payment).where(Payment.student_id == student.id).order_by(Payment.id.desc()))
     ).scalars().all()
 
+    coin_transactions = (
+        await db.execute(
+            select(CoinTransaction)
+            .where(CoinTransaction.student_id == student.id)
+            .order_by(CoinTransaction.created_at.desc())
+            .limit(20)
+        )
+    ).scalars().all()
+
     return {
         "student": serialize_user(student),
+        "coins": student.coins,
+        "coin_transactions": [
+            {
+                "amount": tx.amount,
+                "reason": tx.reason,
+                "created_at": tx.created_at.strftime("%Y-%m-%d %H:%M"),
+                "group_name": group_name_map.get(tx.group_id, ""),
+            }
+            for tx in coin_transactions
+        ],
         "groups": groups_data,
         "attendance_rate": att_rate,
         "attendances": [
