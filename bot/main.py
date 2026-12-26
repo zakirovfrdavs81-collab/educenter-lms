@@ -456,19 +456,67 @@ async def show_payments_status(message: Message):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+def faq_intent(text: str) -> str | None:
+    text = text.casefold().replace("’", "'").replace("ʻ", "'").replace("`", "'")
+    intents = (
+        ("courses", ("kurs", "narx", "narxi", "qancha turadi", "oyiga qancha")),
+        ("registration", ("yozil", "ro'yxat", "qabul", "akkaunt", "hisobim")),
+        ("schedule", ("jadval", "dars qachon", "dars vaqti", "dars soat")),
+        ("payments", ("to'lov", "tolov", "qarz", "qarzdor")),
+        ("results", ("natija", "baho", "davomat", "coin balans")),
+        ("location", ("manzil", "filial", "qayerda", "telefon raqam")),
+        ("greeting", ("salom", "assalomu alaykum")),
+        ("help", ("yordam", "nima qila ol", "qanday ishl", "qanday foydalan")),
+    )
+    for intent, keywords in intents:
+        if any(keyword in text for keyword in keywords):
+            return intent
+    return None
+
+
 @router.message()
 async def fallback_message(message: Message):
+    intent = faq_intent(message.text or "")
+    if intent == "courses":
+        await show_courses(message)
+        return
+    if intent == "schedule":
+        await show_student_schedule(message)
+        return
+    if intent == "payments":
+        await show_payments_status(message)
+        return
+    if intent == "results":
+        await cmd_result(message)
+        return
+    if intent == "registration":
+        await message.answer(
+            "Hisobingizni ulash uchun /start bosing va ro'yxatdan o'tgan telefon raqamingizni yuboring. "
+            "Sinab ko'rish uchun /demo buyrug'idan foydalaning."
+        )
+        return
+    if intent == "location":
+        await message.answer("Filial manzili va aloqa raqami bot ma'lumotlariga kiritilmagan.")
+        return
+    if intent in ("greeting", "help"):
+        await message.answer(
+            "Assalomu alaykum! Kurslar va narxlar, ro'yxatdan o'tish, dars jadvali, "
+            "to'lovlar yoki o'quvchi natijalari haqida so'rashingiz mumkin."
+        )
+        return
+
     user = await get_linked_user(message.from_user.id)
     if not user:
         await message.answer(
-            "Hisobingiz ulanmagan. Pastdagi <b>Telefon raqamni yuborish</b> tugmasidan foydalaning "
-            "yoki <b>/demo</b> buyrug'ini bosing.",
+            "Bu savol bo'yicha tayyor javob topilmadi. Kurslar va narxlar haqida so'rang. "
+            "Hisobni ulash uchun /start bosing yoki test uchun /demo buyrug'idan foydalaning.",
             parse_mode="HTML",
             reply_markup=role_menu_keyboard(None),
         )
         return
     await message.answer(
-        "Quyidagi menyu tugmalaridan foydalaning:",
+        "Bu savol bo'yicha tayyor javob topilmadi. Kurslar, jadval, to'lovlar yoki natijalar haqida so'rang "
+        "yoki quyidagi menyudan foydalaning:",
         parse_mode="HTML",
         reply_markup=role_menu_keyboard(user.role),
     )

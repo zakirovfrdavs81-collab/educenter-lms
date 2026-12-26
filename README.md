@@ -24,6 +24,7 @@ Swagger API hujjatlari: `http://127.0.0.1:8000/docs`
 ```bash
 python -m bot.main
 ```
+Botda kurslar/narxlar, ro'yxatdan o'tish, jadval, to'lov va natijalar haqida oldindan belgilangan FAQ javoblari mavjud.
 
 ## PostgreSQL ulash
 `.env` faylida `DATABASE_URL` ni o'zgartiring:
